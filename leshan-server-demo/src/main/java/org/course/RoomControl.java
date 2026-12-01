@@ -36,17 +36,27 @@ public class RoomControl {
 
     //
     // 2IMN15:  TODO  : fill in
-    //
-    // Declare variables to keep track of the state of the room.
-    //
+	// Declare variables to keep track of the state of the room.
+    private static Map <String, Integer> peakPowerMap;
+	private static Map <String, Registration> luminaires;
+	private static int maxPeakRoomPower;
+	private static int powerBudget ;
+	private static boolean presence;
+	private static String roomName;
     
+
     public static void Initialize(LeshanServer server)
     {
 	// Register the LWM2M server object for future use
 	lwServer = server;
 
 	// 2IMN15:  TODO  : fill in
-	//
+	peakPowerMap = new HashMap<>();
+	luminaires = new HashMap<>();
+	maxPeakRoomPower = 0;
+    powerBudget = -1;
+	presence = false;
+	roomName = "Room-1";
 	// Initialize the state variables.
 
     }
@@ -57,6 +67,13 @@ public class RoomControl {
     // * set the dim level of all luminaires.
     // * set the power flag of all luminaires.
     // * show the status of the room.
+	private static void showStatus() {
+	System.out.println("=== Room status: " + roomName + " ===");
+	System.out.println("  Luminaires:      " + peakPowerMap);
+	System.out.println("  Max peak power:  " + maxPeakRoomPower + " W");
+	System.out.println("  Power budget:    " + powerBudget + " W");
+	System.out.println("  Presence:        " + presence);
+    }
 
     
     public static void handleRegistration(Registration registration)
@@ -68,19 +85,42 @@ public class RoomControl {
         if (supportedObject.get(Constants.PRESENCE_DETECTOR_ID) != null) {
 	    System.out.println("Presence Detector");
 
-	    //
-	    // 2IMN15:  TODO  :  fill in
-	    //
-	    // Process the registration of a new Presence Detector.
+	    // Process the registration of a new Presence Detector.(MINE!!!)
+		presence = Boolean.parseBoolean(
+		readString(registration, Constants.PRESENCE_DETECTOR_ID, 0, Constants.RES_PRESENCE));
+	    System.out.println("Presence is " + presence);
+		try {
+	    ObserveRequest obRequest =
+		new ObserveRequest(Constants.PRESENCE_DETECTOR_ID,
+				   0,
+				   Constants.RES_PRESENCE);
+	    System.out.println(">>ObserveRequest created << ");
+	    ObserveResponse coResponse =
+		lwServer.send(registration, obRequest, 1000);
+	    System.out.println(">>ObserveRequest sent << ");
+	    if (coResponse == null) {
+		System.out.println(">>ObserveRequest null << ");
+	    }
+	}
+	catch (Exception e) {
+	    System.out.println("Observe request failed for Presence Detector.");
+	}
+
         }
 
         if (supportedObject.get(Constants.LUMINAIRE_ID) != null) {
 	    System.out.println("Luminaire");
-
-	    //
-	    // 2IMN15:  TODO  :  fill in
-	    //
-	    // Process the registration of a new Luminaire.
+	    // Process the registration of a new Luminaire.(MINE!!!)
+		String ep = registration.getEndpoint();
+		int peak = readInteger(registration,Constants.LUMINAIRE_ID, 0, Constants.RES_PEAK_POWER);
+		  // If the same luminaire registers again, do not count it twice.
+	    if (peakPowerMap.containsKey(ep)) {
+		maxPeakRoomPower -= peakPowerMap.get(ep);
+	    }
+	    peakPowerMap.put(ep, peak);
+	    luminaires.put(ep, registration);
+	    maxPeakRoomPower += peak;
+	    System.out.println("Luminaire " + ep + " added: " + peak + " W");
         }
 
         if (supportedObject.get(Constants.DEMAND_RESPONSE_ID) != null) {
@@ -88,21 +128,25 @@ public class RoomControl {
 	    //
 	    // The registerDemandResponse() method contains example code
 	    // on how handle a registration. 
-	    //
-	    int powerBudget = registerDemandResponse(registration);
+	     powerBudget = registerDemandResponse(registration);
         }
 
+		showStatus();
 	//  2IMN15: don't forget to update the other luminaires.
     }
     
 
     public static void handleDeregistration(Registration registration)
     {
-	//
-	// 2IMN15:  TODO  :  fill in
-	//
-	// The device identified by the given registration will
-	// disappear.  Update the state accordingly.
+	//(MINE!!!!)
+	String ep = registration.getEndpoint();
+	if (peakPowerMap.containsKey(ep)) {
+	    maxPeakRoomPower -= peakPowerMap.remove(ep);
+	    luminaires.remove(ep);
+	    System.out.println("Luminaire " + ep + " removed");
+	}
+	showStatus();
+	
     }
     
     public static void handleObserveResponse(SingleObservation observation,
