@@ -85,7 +85,7 @@ public class RoomControl {
         if (supportedObject.get(Constants.PRESENCE_DETECTOR_ID) != null) {
 	    System.out.println("Presence Detector");
 
-	    // Process the registration of a new Presence Detector.(MINE!!!)
+	    // Process the registration of a new Presence Detector.(PETROS!!!)
 		presence = Boolean.parseBoolean(
 		readString(registration, Constants.PRESENCE_DETECTOR_ID, 0, Constants.RES_PRESENCE));
 	    System.out.println("Presence is " + presence);

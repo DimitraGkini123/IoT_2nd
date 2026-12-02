@@ -28,8 +28,11 @@ import org.eclipse.leshan.core.util.NamedThreadFactory;
 
 
 import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.JFrame;
+import javax.swing.Box;
 import javax.swing.JComboBox;
 import javax.swing.WindowConstants;
 import java.awt.event.ActionListener;
@@ -37,6 +40,10 @@ import java.awt.event.ActionEvent;
 import java.awt.Container;
 import java.awt.GridLayout;
 import java.awt.EventQueue;
+
+import javax.swing.JProgressBar;
+import java.awt.Color;
+import java.awt.Dimension;
 
 public class Luminaire extends BaseInstanceEnabler {
     static final int OBJECT_ID_LUMINAIRE = 33001;
@@ -69,6 +76,12 @@ public class Luminaire extends BaseInstanceEnabler {
     // 2IMN15:  TODO  :  fill in
     //
     // Add state variables for the user interface.
+	private JFrame frame;
+	private JLabel typeLabel;
+	private JLabel powerLabel;
+	private JLabel peakPowerLabel;
+	private JLabel dimLevelLabel;
+	private JProgressBar brightnessBar;
     
     public Luminaire() {
 	//
@@ -80,6 +93,42 @@ public class Luminaire extends BaseInstanceEnabler {
 	// *  external application
 	// *  ...
 	//
+
+	SwingUtilities.invokeLater(() -> {
+        frame = new JFrame("Smart Luminaire");
+
+        frame.setSize(350, 220);
+        frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+		brightnessBar = new JProgressBar(0, 100);
+
+		brightnessBar.setValue(0);
+		brightnessBar.setStringPainted(true);
+		brightnessBar.setForeground(new Color(235, 185, 65));
+		brightnessBar.setPreferredSize(new Dimension(240, 24));
+		brightnessBar.setMaximumSize(new Dimension(240, 24));
+        JPanel panel = new JPanel(new GridLayout(4, 1, 10, 10));
+
+        typeLabel = new JLabel();
+        peakPowerLabel = new JLabel();
+        powerLabel = new JLabel();
+        dimLevelLabel = new JLabel();
+
+        panel.add(typeLabel);
+        panel.add(peakPowerLabel);
+        panel.add(powerLabel);
+        panel.add(dimLevelLabel);
+
+		panel.add(Box.createVerticalStrut(8));
+		panel.add(brightnessBar);
+
+        frame.add(panel);
+
+        updateUI();
+        frame.setLocationByPlatform(true);
+        frame.setVisible(true);
+    });
+
+	
 
     }
 
@@ -129,11 +178,38 @@ public class Luminaire extends BaseInstanceEnabler {
     public List<Integer> getAvailableResourceIds(ObjectModel model) {
 	return supportedResources;
     }
-    
+
+
+    private void updateUI() {
+		final String type = vType;
+		final long peakPower = vPeakPower;
+		final boolean power = vPower;
+		final long dimLevel = vDimLevel;
+
+		SwingUtilities.invokeLater(() -> {
+			if (typeLabel == null) {
+				return;
+			}
+			if (brightnessBar != null) {
+				int brightness = power
+					? (int) Math.max(0, Math.min(100, dimLevel))
+					: 0;
+
+				brightnessBar.setValue(brightness);
+			}
+
+			typeLabel.setText("Type: " + type);
+			peakPowerLabel.setText("Peak Power: " + peakPower + " W");
+			powerLabel.setText("Power: " + (power ? "ON" : "OFF"));
+			dimLevelLabel.setText("Dim Level: " + dimLevel + "%");
+		});
+}
     // Configure before registration, don't fire.
     public void configure(String lumtype, long peakpower) {
 	vType = lumtype;
 	vPeakPower = peakpower;
+
+	updateUI();
     }
     
     private synchronized void setPower(boolean value) {
@@ -144,6 +220,8 @@ public class Luminaire extends BaseInstanceEnabler {
 	    //
 	    // RoomControl has change the power.
 	    // Update the UI.
+
+		updateUI();
 	    fireResourceChange(RES_POWER);
 	}
     }
@@ -170,6 +248,7 @@ public class Luminaire extends BaseInstanceEnabler {
 	    //
 	    // RoomControl has change the dim level.
 	    // Update the UI.
+		updateUI();
 	    fireResourceChange(RES_DIM_LEVEL);
 	}
     }

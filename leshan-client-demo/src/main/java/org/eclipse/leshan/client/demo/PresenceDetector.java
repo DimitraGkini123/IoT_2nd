@@ -58,7 +58,9 @@ public class PresenceDetector extends BaseInstanceEnabler {
     // 2IMN15:  TODO  :  fill in
     //
     // Add state variables for interaction with the user (GUI, CLI, sensor.)
-    
+    private JFrame frame; //new frame for presence detector
+	private JLabel presenceLabel; //ABSENT or PRESENT
+	private JComboBox<String> presenceSelector; //dropdown menu 
     
     public PresenceDetector() {
 	//
@@ -71,6 +73,34 @@ public class PresenceDetector extends BaseInstanceEnabler {
 	// *  ...
 	//
 	// Call "setPresence(bool)" to inform observers.
+
+		EventQueue.invokeLater(() -> {
+        frame = new JFrame("Presence Detector");
+        frame.setSize(350, 160);
+        frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        frame.setLayout(new GridLayout(2, 1, 10, 10));
+
+        presenceLabel = new JLabel("Presence: ABSENT");
+
+        presenceSelector = new JComboBox<>(
+            new String[]{"Absent", "Present"}
+        );
+		//listener to detect when a user changes the input
+        presenceSelector.addActionListener(e -> {
+            boolean detected =
+                presenceSelector.getSelectedIndex() == 1;
+
+            setPresence(detected);
+        });
+
+        frame.add(presenceLabel);
+        frame.add(presenceSelector);
+
+        frame.setLocationByPlatform(true);
+        frame.setVisible(true);
+    });
+
+	
     }
 
     @Override
@@ -123,6 +153,19 @@ public class PresenceDetector extends BaseInstanceEnabler {
 	    vPresence = value;
 	    fireResourceChange(RES_PRESENCE);
 	}
+
+//dimitra: maybe optional for ui 
+// Always update GUI to reflect current state
+    final boolean currentPresence = vPresence;
+
+    EventQueue.invokeLater(() -> {
+        if (presenceLabel != null) {
+            presenceLabel.setText(
+                "Presence: " +
+                (currentPresence ? "PRESENT" : "ABSENT")
+            );
+        }
+    });
     }
     
 }
