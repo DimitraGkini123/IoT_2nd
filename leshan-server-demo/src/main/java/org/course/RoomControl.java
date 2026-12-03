@@ -75,6 +75,34 @@ public class RoomControl {
 	System.out.println("  Presence:        " + presence);
     }
 
+	// Scenario 2: set the power flag of all luminaires.
+    private static void setPowerAll(boolean on) {
+	for (Registration reg : luminaires.values()) {
+	    writeBoolean(reg, Constants.LUMINAIRE_ID, 0, Constants.RES_POWER, on);
+	}
+    }
+
+	// Scenario 3: dim level (%) = allowed power / maximum room power, capped at 100.
+    private static int computeDimLevel() {
+	if (powerBudget < 0 || maxPeakRoomPower <= 0) {
+	    return 100;           
+	}
+	int dim = powerBudget * 100 / maxPeakRoomPower;   
+	if (dim > 100) {          
+	    dim = 100;
+	}
+	return dim;
+    }
+
+    // Scenario 3: set the dim level of all luminaires.
+    private static void updateDimLevels() {
+	int dim = computeDimLevel();
+	System.out.println("Dim level of all luminaires: " + dim + "%");
+	for (Registration reg : luminaires.values()) {    
+	    writeInteger(reg, Constants.LUMINAIRE_ID, 0, Constants.RES_DIM_LEVEL, dim);
+	}
+    }
+
     
     public static void handleRegistration(Registration registration)
     {
@@ -113,6 +141,7 @@ public class RoomControl {
 	    // Process the registration of a new Luminaire.(MINE!!!)
 		String ep = registration.getEndpoint();
 		int peak = readInteger(registration,Constants.LUMINAIRE_ID, 0, Constants.RES_PEAK_POWER);
+		writeBoolean(registration, Constants.LUMINAIRE_ID, 0, Constants.RES_POWER, presence);
 		  // If the same luminaire registers again, do not count it twice.
 	    if (peakPowerMap.containsKey(ep)) {
 		maxPeakRoomPower -= peakPowerMap.get(ep);
@@ -131,6 +160,7 @@ public class RoomControl {
 	     powerBudget = registerDemandResponse(registration);
         }
 
+		updateDimLevels();
 		showStatus();
 	//  2IMN15: don't forget to update the other luminaires.
     }
@@ -144,31 +174,37 @@ public class RoomControl {
 	    maxPeakRoomPower -= peakPowerMap.remove(ep);
 	    luminaires.remove(ep);
 	    System.out.println("Luminaire " + ep + " removed");
+		updateDimLevels();
 	}
 	showStatus();
 	
     }
     
-    public static void handleObserveResponse(SingleObservation observation,
-					     Registration registration,
-					     ObserveResponse response)
+       public static synchronized void handleObserveResponse(SingleObservation observation,
+							  Registration registration,
+							  ObserveResponse response)
     {
         if (registration != null && observation != null && response != null) {
-	    //
-	    // 2IMN15:  TODO  :  fill in
-	    //
-	    // When the registration and observation are known,
-	    // process the value contained in the response.
-	    //
-	    // Useful methods:
-	    //    registration.getEndpoint()
-	    //    observation.getPath()
-	    
+	    LwM2mPath path = observation.getPath();
 
-	    // For processing an update of the Demand Response object.
-	    // It contains some example code.
+	    // Scenario 2: presence changed -> switch all luminaires on/off.
+	    if (path.getObjectId() == Constants.PRESENCE_DETECTOR_ID &&
+		path.getResourceId() == Constants.RES_PRESENCE) {
+		presence = (Boolean) ((LwM2mResource) response.getContent()).getValue();
+		System.out.println("Presence of " + registration.getEndpoint()
+				   + " changed to " + presence);
+		setPowerAll(presence);
+		showStatus();
+	    }
+
+	    // Scenario 3: new power budget -> dim all luminaires.
 	    int newPowerBudget = observedDemandResponse(observation, response);
-	    
+	    if (newPowerBudget != -1) {
+		powerBudget = newPowerBudget;
+		System.out.println("New power budget: " + powerBudget + " W");
+		updateDimLevels();
+		showStatus();
+	    }
         }
     }
 
