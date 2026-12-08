@@ -36,6 +36,7 @@ import javax.swing.Box;
 import javax.swing.JComboBox;
 import javax.swing.WindowConstants;
 import java.awt.event.ActionListener;
+import java.lang.module.ModuleDescriptor.Provides;
 import java.awt.event.ActionEvent;
 import java.awt.Container;
 import java.awt.GridLayout;
@@ -77,42 +78,44 @@ public class Luminaire extends BaseInstanceEnabler {
     //
     // Add state variables for the user interface.
 	private JFrame frame;
-	private JLabel typeLabel;
+	private JLabel typeLabel; //displays the type of the luminaire
 	private JLabel powerLabel;
 	private JLabel peakPowerLabel;
-	private JLabel dimLevelLabel;
-	private JProgressBar brightnessBar;
+	private JLabel dimLevelLabel;  //displays the dimming percentage received from RoomControl
+	private JProgressBar brightnessBar; //provides a graphical indication of the brightness. When the luminaire is OFF, it displays 0% even if the stored dim level is greater than zero.
     
     public Luminaire() {
 	//
 	// 2IMN15:  TODO  :  fill in
-	//
-	// Create an interface to display the luminaire state.
-	// Options:
-	// *  GUI     (see DemandResponse.java for an Swing/AWT example)
-	// *  external application
-	// *  ...
-	//
+	
+	// We created a GUI to simulate the physical luminaires and make remote control actions 
+	// visible. This interface is only used to see the properties of the luminaires.
+	//  Swing components are created on the Event Dispatch Thread (EDT) using invokeLater(), 
+	// to avoid unsafe access from other threads involved in LwM2M communication.
 
 	SwingUtilities.invokeLater(() -> {
-        frame = new JFrame("Smart Luminaire");
+        frame = new JFrame("Smart Luminaire"); //main application window with all the GUI components
 
-        frame.setSize(350, 220);
+        frame.setSize(350, 220);  //size of frame
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-		brightnessBar = new JProgressBar(0, 100);
+		brightnessBar = new JProgressBar(0, 100); //brightness bar with scale from 0 to 100.
 
-		brightnessBar.setValue(0);
+		brightnessBar.setValue(0); //initially, the luminaire starts at the OFF state.
 		brightnessBar.setStringPainted(true);
-		brightnessBar.setForeground(new Color(235, 185, 65));
+		brightnessBar.setForeground(new Color(235, 185, 65));  //colour used from the light of the lamp.
+		// define the dimentions of the brightness bar.
 		brightnessBar.setPreferredSize(new Dimension(240, 24));
 		brightnessBar.setMaximumSize(new Dimension(240, 24));
-        JPanel panel = new JPanel(new GridLayout(4, 1, 10, 10));
+        
+		JPanel panel = new JPanel(new GridLayout(5, 1, 10, 10));
 
-        typeLabel = new JLabel();
+		// 
+        typeLabel = new JLabel(); 
         peakPowerLabel = new JLabel();
         powerLabel = new JLabel();
         dimLevelLabel = new JLabel();
 
+		//add the properties in the GUI.
         panel.add(typeLabel);
         panel.add(peakPowerLabel);
         panel.add(powerLabel);
@@ -122,13 +125,12 @@ public class Luminaire extends BaseInstanceEnabler {
 		panel.add(brightnessBar);
 
         frame.add(panel);
-
+		// Synchronize the GUI with the current luminaire state.
         updateUI();
         frame.setLocationByPlatform(true);
-        frame.setVisible(true);
+        frame.setVisible(true); //make the interface visible to the user.
     });
 
-	
 
     }
 
@@ -213,17 +215,18 @@ public class Luminaire extends BaseInstanceEnabler {
     }
     
     private synchronized void setPower(boolean value) {
+		//We update the luminaire only if the new power state is different from the current state, in order to avoid 
+		//unnecessary updates.s
 	if (vPower != value) {
 	    vPower = value;
 	    //
 	    // 2IMN15:  TODO  :  fill in
 	    //
-	    // RoomControl has change the power.
-	    // Update the UI.
+	    // RoomControl sends LwM2M WRITE requests to switch the
+        // luminaire ON or OFF based on presence detection.
 
 		updateUI();
-	    fireResourceChange(RES_POWER);
-	}
+	    fireResourceChange(RES_POWER); // Notify the Leshan framework that the Power resource has changed.
     }
     
     private synchronized void setType(String value) {
@@ -241,15 +244,19 @@ public class Luminaire extends BaseInstanceEnabler {
     }
 
     private synchronized void setDimLevel(long value) {
+		//Similarly to the setPower(), we only update the dim light if the new value is different 
+		//from the current one. 
 	if (vDimLevel != value) {
-	    vDimLevel = value;
+	    vDimLevel = value; //new dmming percentage received from RoomControl.
 	    //
 	    // 2IMN15:  TODO  :  fill in
 	    //
-	    // RoomControl has change the dim level.
-	    // Update the UI.
+	    // RoomControl calculates a common dimming percentage based on the allowed power budget and the total peak power of
+        // all registered luminaires. The calculation is performed centrally since RoomControl has all the information about 
+		// all the registered luminaires. Each client only knows its own configuartion.
+		//updateUI() refreshes the displayed dim level and brightness indicator on the Swing Event Dispatch Thread (EDT).
 		updateUI();
-	    fireResourceChange(RES_DIM_LEVEL);
+	    fireResourceChange(RES_DIM_LEVEL); //Notify the Leshan framework that the dim level resource has changed
 	}
     }
 
