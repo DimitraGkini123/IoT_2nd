@@ -57,7 +57,12 @@ public class PresenceDetector extends BaseInstanceEnabler {
     //
     // 2IMN15:  TODO  :  fill in
     //
-    // Add state variables for interaction with the user (GUI, CLI, sensor.)
+    // We created a GUI to simulate the physical presence sensor. The GUI allows the user to manually chnage presence, in order to 
+    // indicate whether someone is present in the room.
+
+    // In contrast to Luminaire GUI, this one accepts user inupt, which is exposed through an LwM2M. 
+    //In this way, RoomControl can monitor the chnages.
+
     private JFrame frame; //new frame for presence detector
 	private JLabel presenceLabel; //ABSENT or PRESENT
 	private JComboBox<String> presenceSelector; //dropdown menu 
@@ -66,31 +71,31 @@ public class PresenceDetector extends BaseInstanceEnabler {
 	//
 	// 2IMN15:  TODO  :  fill in
 	//
-	// Create an interface to enable presence detection
-	// Options:
-	// *  GUI     (see DemandResponse.java for an Swing/AWT example)
-	// *  external application
-	// *  ...
-	//
-	// Call "setPresence(bool)" to inform observers.
+    // EventQueue.invokeLater() schedules GUI creation on the Swing
+    // Event Dispatch Thread (EDT), ensuring that Swing components
+    // are accessed from the appropriate thread.
+    //
+    // Changes in the dropdown menu trigger setPresence(), which
+    // updates the sensor's internal state and informs the Leshan
+    // framework when the presence resource changes.
 
 		EventQueue.invokeLater(() -> {
-        frame = new JFrame("Presence Detector");
+        frame = new JFrame("Presence Detector"); //creating the main window.
         frame.setSize(350, 160);
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.setLayout(new GridLayout(2, 1, 10, 10));
 
-        presenceLabel = new JLabel("Presence: ABSENT");
+        presenceLabel = new JLabel("Presence: ABSENT"); //the sensor initially reports ABSENT because vPresence is initialized to false.
 
         presenceSelector = new JComboBox<>(
-            new String[]{"Absent", "Present"}
+            new String[]{"Absent", "Present"} //options for the dropdown.
         );
-		//listener to detect when a user changes the input
+		//listener to detect when a user changes the input. Index 0 represents Absent and Index 1 respresents Present.
         presenceSelector.addActionListener(e -> {
             boolean detected =
                 presenceSelector.getSelectedIndex() == 1;
 
-            setPresence(detected);
+            setPresence(detected); //updating the LwM2M through the set and not modifying the vPresence directly.
         });
 
         frame.add(presenceLabel);
@@ -154,8 +159,7 @@ public class PresenceDetector extends BaseInstanceEnabler {
 	    fireResourceChange(RES_PRESENCE);
 	}
 
-//dimitra: maybe optional for ui 
-// Always update GUI to reflect current state
+    // Always update GUI to reflect current state.
     final boolean currentPresence = vPresence;
 
     EventQueue.invokeLater(() -> {
