@@ -37,11 +37,11 @@ public class RoomControl {
     //
     // 2IMN15:  TODO  : fill in
 	// Declare variables to keep track of the state of the room.
-    private static Map <String, Integer> peakPowerMap;
-	private static Map <String, Registration> luminaires;
+    private static Map <String, Integer> peakPowerMap; // needed on deregistration: the luminaire can no longer be read
+	private static Map <String, Registration> luminaires; // same path on every luminaire; the Registration says which client
 	private static int maxPeakRoomPower;
-	private static int powerBudget ;
-	private static boolean presence;
+	private static int powerBudget ; // -1 = no budget received yet
+	private static boolean presence; // remembered for luminaires that register later
 	private static String roomName;
     
 
@@ -85,11 +85,14 @@ public class RoomControl {
 	// Scenario 3: dim level (%) = allowed power / maximum room power, capped at 100.
     private static int computeDimLevel() {
 	if (powerBudget < 0 || maxPeakRoomPower <= 0) {
-	    return 100;           
+	    return 100;  // no budget, or avoid division by zero         
 	}
-	int dim = powerBudget * 100 / maxPeakRoomPower;   
+	int dim = powerBudget * 100 / maxPeakRoomPower;   // multiply first: in int arithmetic 70/100 = 0
 	if (dim > 100) {          
 	    dim = 100;
+	}
+	if (dim < 0) {            // Error case 2: never below 0%
+	dim = 0;
 	}
 	return dim;
     }
@@ -113,12 +116,12 @@ public class RoomControl {
         if (supportedObject.get(Constants.PRESENCE_DETECTOR_ID) != null) {
 	    System.out.println("Presence Detector");
 
-	    // Process the registration of a new Presence Detector.(PETROS!!!)
-		presence = Boolean.parseBoolean(
+	    // Process the registration of a new Presence Detector.
+		presence = Boolean.parseBoolean(// current value; observe only reports later changes
 		readString(registration, Constants.PRESENCE_DETECTOR_ID, 0, Constants.RES_PRESENCE));
 	    System.out.println("Presence is " + presence);
 		try {
-	    ObserveRequest obRequest =
+	    ObserveRequest obRequest =            // push instead of polling the sensor
 		new ObserveRequest(Constants.PRESENCE_DETECTOR_ID,
 				   0,
 				   Constants.RES_PRESENCE);
@@ -136,20 +139,26 @@ public class RoomControl {
 
         }
 
-        if (supportedObject.get(Constants.LUMINAIRE_ID) != null) {
+		if (supportedObject.get(Constants.LUMINAIRE_ID) != null) {
 	    System.out.println("Luminaire");
-	    // Process the registration of a new Luminaire.(MINE!!!)
-		String ep = registration.getEndpoint();
-		int peak = readInteger(registration,Constants.LUMINAIRE_ID, 0, Constants.RES_PEAK_POWER);
+	    String ep = registration.getEndpoint();
+	    // Error case 1: only LED and Halogen luminaires are accepted.
+	    String type = readString(registration, Constants.LUMINAIRE_ID, 0, Constants.RES_TYPE);
+	    if (!type.equals("LED") && !type.equals("Halogen")) {
+		System.out.println("Luminaire " + ep + " has unknown type '" + type + "': ignored");
+		writeBoolean(registration, Constants.LUMINAIRE_ID, 0, Constants.RES_POWER, false);
+	    } else {
+		int peak = readInteger(registration, Constants.LUMINAIRE_ID, 0, Constants.RES_PEAK_POWER); // fixed value: read once, no observe
+		if (peakPowerMap.containsKey(ep)) {
+		    maxPeakRoomPower -= peakPowerMap.get(ep); // re-registration: do not count it twice
+		}
+		peakPowerMap.put(ep, peak);
+		luminaires.put(ep, registration);
+		maxPeakRoomPower += peak;
+		System.out.println("Luminaire " + ep + " (" + type + ") added: " + peak + " W");
+		// A new luminaire follows the current presence state.
 		writeBoolean(registration, Constants.LUMINAIRE_ID, 0, Constants.RES_POWER, presence);
-		  // If the same luminaire registers again, do not count it twice.
-	    if (peakPowerMap.containsKey(ep)) {
-		maxPeakRoomPower -= peakPowerMap.get(ep);
 	    }
-	    peakPowerMap.put(ep, peak);
-	    luminaires.put(ep, registration);
-	    maxPeakRoomPower += peak;
-	    System.out.println("Luminaire " + ep + " added: " + peak + " W");
         }
 
         if (supportedObject.get(Constants.DEMAND_RESPONSE_ID) != null) {
@@ -160,7 +169,7 @@ public class RoomControl {
 	     powerBudget = registerDemandResponse(registration);
         }
 
-		updateDimLevels();
+		updateDimLevels();  // more max power => lower dim for all, or the budget is exceeded
 		showStatus();
 	//  2IMN15: don't forget to update the other luminaires.
     }
@@ -168,13 +177,12 @@ public class RoomControl {
 
     public static void handleDeregistration(Registration registration)
     {
-	//(MINE!!!!)
 	String ep = registration.getEndpoint();
-	if (peakPowerMap.containsKey(ep)) {
-	    maxPeakRoomPower -= peakPowerMap.remove(ep);
+	if (peakPowerMap.containsKey(ep)) {  // only accepted luminaires change the room power
+	    maxPeakRoomPower -= peakPowerMap.remove(ep); // taken from the map: the device is already leaving
 	    luminaires.remove(ep);
 	    System.out.println("Luminaire " + ep + " removed");
-		updateDimLevels();
+		updateDimLevels(); // less max power => remaining lights can be brighter
 	}
 	showStatus();
 	
@@ -185,7 +193,7 @@ public class RoomControl {
 							  ObserveResponse response)
     {
         if (registration != null && observation != null && response != null) {
-	    LwM2mPath path = observation.getPath();
+	    LwM2mPath path = observation.getPath(); // which observed resource changed
 
 	    // Scenario 2: presence changed -> switch all luminaires on/off.
 	    if (path.getObjectId() == Constants.PRESENCE_DETECTOR_ID &&
@@ -197,13 +205,18 @@ public class RoomControl {
 		showStatus();
 	    }
 
-	    // Scenario 3: new power budget -> dim all luminaires.
+	   	    // Scenario 3: new power budget -> dim all luminaires.
 	    int newPowerBudget = observedDemandResponse(observation, response);
-	    if (newPowerBudget != -1) {
-		powerBudget = newPowerBudget;
-		System.out.println("New power budget: " + powerBudget + " W");
-		updateDimLevels();
-		showStatus();
+	    if (newPowerBudget != -1) { // -1 if not a budget update
+		if (newPowerBudget < 0) {
+		    // Error case 2: a negative budget would give a negative dim level.
+		    System.out.println("Invalid power budget " + newPowerBudget + " W: ignored");
+		} else {
+		    powerBudget = newPowerBudget;
+		    System.out.println("New power budget: " + powerBudget + " W");
+		    updateDimLevels();
+		    showStatus();
+		}
 	    }
         }
     }
