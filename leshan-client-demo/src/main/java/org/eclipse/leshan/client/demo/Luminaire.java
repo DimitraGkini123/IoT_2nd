@@ -161,8 +161,17 @@ public class Luminaire extends BaseInstanceEnabler {
 	case RES_DIM_LEVEL:
 	    // vDimLevel = (Integer) value.getValue();
 	    // fireResourceChange(resourceId);
-	    setDimLevel((Long) value.getValue());
-	    return WriteResponse.success();
+	    long dim = (Long) value.getValue();
+
+		// Validate the dimming level before updating the device state, in case of bad request.
+		if (dim < 0 || dim > 100) {
+			return WriteResponse.badRequest(
+				"Dim level must be between 0 and 100"
+			);
+    }
+
+    setDimLevel(dim);
+    return WriteResponse.success();
 	default:
 	    return super.write(identity, replace, resourceId,value);
 	}
@@ -228,6 +237,8 @@ public class Luminaire extends BaseInstanceEnabler {
 		updateUI();
 	    fireResourceChange(RES_POWER); // Notify the Leshan framework that the Power resource has changed.
     }
+
+	}
     
     private synchronized void setType(String value) {
 	if (vType != value) {
