@@ -188,7 +188,7 @@ public class RoomControl {
 	
     }
     
-       public static synchronized void handleObserveResponse(SingleObservation observation,
+       public static void handleObserveResponse(SingleObservation observation,
 							  Registration registration,
 							  ObserveResponse response)
     {
